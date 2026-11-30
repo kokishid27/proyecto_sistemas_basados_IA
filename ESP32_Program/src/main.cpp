@@ -20,7 +20,7 @@ I2SClass i2s;
 
 
 //si se comenta esta linea no se compila la siguiente parte del programa hasta el else
-#define MAIN_CAPTURA_H
+//#define MAIN_CAPTURA_H
 
 #ifdef MAIN_CAPTURA_H
 
@@ -245,11 +245,11 @@ void loop() {
             detected_label = result.classification[ix].label;
         }
     }
-    Serial.printf("probabilidades bloque [%.2f]  caja [%.2f]    cono [%.2f]  ruido [%.2f]  \n", result.classification[0].value, result.classification[1].value, result.classification[2].value, result.classification[3].value );
+    //Serial.printf("probabilidades bloque [%.2f]  caja [%.2f]    cono [%.2f]  ruido [%.2f]  \n", result.classification[0].value, result.classification[1].value, result.classification[2].value, result.classification[3].value );
     // Filtra comandos con confianza >= 85% (ignora ruido o clase desconocida)
-   /* if (max_val >= 0.85f && strcmp(detected_label, "noise") != 0 && strcmp(detected_label, "unknown") != 0) {
+   if (max_val >= 0.85f && strcmp(detected_label, "noise") != 0 && strcmp(detected_label, "unknown") != 0) {
         Serial.printf(">>> Comando detectado: %s (%.2f%%)\n", detected_label, max_val * 100.0f);
-    }*/
+    }
 }
 
 #endif // MAIN_CAPTURA_H
