@@ -1,23 +1,38 @@
-// Trabajen sobre esta branchpara desarrollar el proyecto, no sobre main
-// Descarguen la extensión de gitlens para VSCode, para poder ver los cambios 
-// que hizo cada uno.
-
+/***************************************************************************************************************************
+ * FileName:     main.cpp
+ * Processor:    Tensilica Xtensa LX6 160 MHz
+ * Board:        ESP32-s3 Dual USB C
+ * Company:      TecNM /IT Chihuahua
+ * Description:  Voice Recognition using Edge Impulse on ESP32-S3 with I2S Microphone
+ * Authors:      Jorge Hernández, Diego Sáenz, Ana Cardona
+ * Created on:   20 nov. 2026
+ * updated:      30/11/2026
+ **************************************************************************************************************************/
+/**************************************************************************************************************************
+ * * Copyright (C) 2026 by Jorge Hernández, Diego Sáenz, Ana Cardona - TecNM /IT Chihuahua
+ *
+ * Se permite la redistribucion, modificacion o uso de este software en formato fuente o binario
+ * siempre que los archivos mantengan estos derechos de autor.
+ * Los usuarios pueden modificar esto y usarlo para aprender sobre el campo de software embebido.
+ * Jorge Hernández, Diego Sáenz, Ana Cardona y el TecNM /IT Chihuahua no son responsables del mal uso de este material.
+ **************************************************************************************************************************/
 
 //si esta comentado no se compila el main_captura.cpp
 
-
+// **************** Librerías **********************
 #include <Arduino.h>
 #include <ESP_I2S.h>
 #include <reconocimiento_de_voz_robot_inferencing.h>
-// Definición de pines 
-#define I2S_WS 4
-#define I2S_SD 5
-#define I2S_SCK 6
+#include <PubSubClient.h> // Cliente MQTT para conectarse al broker, publicar y suscribirse
+#include <ArduinoJSON.h>  // Permite construir y leer estructuras JSON (el formato de los mensajes)
+
+// *************** Definición de pines *******************
+#define I2S_WS 4   // Asignación de canal (derecho/izquierdo)
+#define I2S_SD 5   // Entrada de datos desde el micrófono
+#define I2S_SCK 6  // Pin de reloj
 
 // Crear el objeto I2S
 I2SClass i2s;
-
-
 
 //si se comenta esta linea no se compila la siguiente parte del programa hasta el else
 #define MAIN_CAPTURA_H
@@ -31,10 +46,10 @@ void setup() {
   Serial.begin(921600);
   delay(1000);
 
-  // 1. Asignar los pines (BCLK/SCK, WS/LRC, DOUT, DIN/SD, MCLK)
+  // Asignar los pines (BCLK/SCK, WS/LRC, DOUT, DIN/SD, MCLK)
   i2s.setPins(I2S_SCK, I2S_WS, -1, I2S_SD);
 
-  // 2. Iniciar el bus I2S en modo estándar (16kHz, 16 bits, Mono, Canal Izquierdo)
+  // Iniciar el bus I2S en modo estándar (16kHz, 16 bits, Mono, Canal Izquierdo)
   if (!i2s.begin(I2S_MODE_STD, 16000, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO, I2S_STD_SLOT_LEFT)) {
     Serial.println("Error al iniciar el bus I2S");
     while (1); // Detener si hay fallo
@@ -42,7 +57,6 @@ void setup() {
 }
 
 void loop() {
-  
   
   // i2s.readBytes devuelve la cantidad de bytes leídos
   size_t bytesRead = i2s.readBytes((char *)sBuffer, sizeof(sBuffer));
