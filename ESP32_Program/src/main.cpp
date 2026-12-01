@@ -1,15 +1,16 @@
 /***************************************************************************************************************************
  * FileName:     main.cpp
- * Processor:    Tensilica Xtensa LX6 160 MHz
- * Board:        ESP32-s3 Dual USB C
+ * Processor:    Tensilica Xtensa LX7 (ESP32-S3)
+ * Board:        ESP32-S3 Dual USB C
  * Company:      TecNM /IT Chihuahua
- * Description:  Voice Recognition using Edge Impulse on ESP32-S3 with I2S Microphone
+ * Description:  Reconocimiento de voz (Edge Impulse) en ESP32-S3 con micrófono I2S.
+ *               Publica por MQTT el comando detectado (cono, caja, bloque) hacia el broker.
  * Authors:      Jorge Hernández, Diego Sáenz, Ana Cardona
  * Created on:   20 nov. 2026
- * updated:      30/11/2026
+ * updated:      01/12/2026
  **************************************************************************************************************************/
 /**************************************************************************************************************************
- * * Copyright (C) 2026 by Jorge Hernández, Diego Sáenz, Ana Cardona - TecNM /IT Chihuahua
+ * Copyright (C) 2026 by Jorge Hernández, Diego Sáenz, Ana Cardona - TecNM /IT Chihuahua
  *
  * Se permite la redistribucion, modificacion o uso de este software en formato fuente o binario
  * siempre que los archivos mantengan estos derechos de autor.
@@ -17,79 +18,122 @@
  * Jorge Hernández, Diego Sáenz, Ana Cardona y el TecNM /IT Chihuahua no son responsables del mal uso de este material.
  **************************************************************************************************************************/
 
-//si esta comentado no se compila el main_captura.cpp
+// Si esta línea está ACTIVA se compila solo el modo de CAPTURA de audio (para recolectar datos).
+// Si está COMENTADA se compila el modo de INFERENCIA + MQTT.
+// #define MAIN_CAPTURA_H
 
 // **************** Librerías **********************
 #include <Arduino.h>
 #include <ESP_I2S.h>
 #include <reconocimiento_de_voz_robot_inferencing.h>
-#include <PubSubClient.h> // Cliente MQTT para conectarse al broker, publicar y suscribirse
-#include <ArduinoJSON.h>  // Permite construir y leer estructuras JSON (el formato de los mensajes)
+#include <WiFi.h>
+#include <PubSubClient.h>   // Cliente MQTT para conectarse al broker, publicar y suscribirse
+#include <ArduinoJson.h>    // Construcción de mensajes 
 
 // *************** Definición de pines *******************
-#define I2S_WS 4   // Asignación de canal (derecho/izquierdo)
-#define I2S_SD 5   // Entrada de datos desde el micrófono
-#define I2S_SCK 6  // Pin de reloj
+#define I2S_WS  4   // Asignación de canal (derecho/izquierdo)
+#define I2S_SD  5   // Entrada de datos desde el micrófono
+#define I2S_SCK 6   // Pin de reloj
 
 // Crear el objeto I2S
 I2SClass i2s;
 
-//si se comenta esta linea no se compila la siguiente parte del programa hasta el else
-#define MAIN_CAPTURA_H
+#define NUM_SAMPLES 128
 
 #ifdef MAIN_CAPTURA_H
-
-#define NUM_SAMPLES 128
+// ================= MODO CAPTURA DE AUDIO =================
 int16_t sBuffer[NUM_SAMPLES];
 
 void setup() {
-  Serial.begin(921600);
-  delay(1000);
+    Serial.begin(921600);
+    delay(1000);
 
-  // Asignar los pines (BCLK/SCK, WS/LRC, DOUT, DIN/SD, MCLK)
-  i2s.setPins(I2S_SCK, I2S_WS, -1, I2S_SD);
+    // Asignar los pines (BCLK/SCK, WS/LRC, DOUT, DIN/SD, MCLK)
+    i2s.setPins(I2S_SCK, I2S_WS, -1, I2S_SD);
 
-  // Iniciar el bus I2S en modo estándar (16kHz, 16 bits, Mono, Canal Izquierdo)
-  if (!i2s.begin(I2S_MODE_STD, 16000, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO, I2S_STD_SLOT_LEFT)) {
-    Serial.println("Error al iniciar el bus I2S");
-    while (1); // Detener si hay fallo
-  }
+    // Iniciar el bus I2S en modo estándar (16kHz, 16 bits, Mono, Canal Izquierdo)
+    if (!i2s.begin(I2S_MODE_STD, 16000, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO, I2S_STD_SLOT_LEFT)) {
+        Serial.println("Error al iniciar el bus I2S");
+        while (1);
+    }
 }
 
 void loop() {
-  
-  // i2s.readBytes devuelve la cantidad de bytes leídos
-  size_t bytesRead = i2s.readBytes((char *)sBuffer, sizeof(sBuffer));
-
-  if (bytesRead > 0) {
-    // Envía los bytes crudos directamente por USB
-    Serial.write((uint8_t *)sBuffer, bytesRead);
-  }
+    size_t bytesRead = i2s.readBytes((char *)sBuffer, sizeof(sBuffer));
+    if (bytesRead > 0) {
+        // Envía los bytes crudos directamente por USB
+        Serial.write((uint8_t *)sBuffer, bytesRead);
+    }
 }
 
 #else
-// ================= MODO INFERENCIA (EDGE IMPULSE) =================
-#define EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW 4
-#define NUM_SAMPLES 128
-#define HPF_CUTOFF_HZ 70.0f  // Frecuencia de corte para eliminar DC offset y ruido grave sin afectar la voz
+// ================= MODO INFERENCIA (EDGE IMPULSE) + MQTT =================
 
+// ==================== CONFIGURACIÓN DE RED Y BROKER ====================
+const char* ssid     = "Lab_Electronica2";                    // Nombre de la red WiFi
+const char* password = "soyelectronico2026";                    // Contraseña de la red WiFi
+
+// Para pruebas, broker público. Para el proyecto real, IP de la Raspberry Pi
+const char* mqtt_server = "mqtt-dashboard.com";
+const int   mqtt_port   = 1883;
+const char* mqtt_user   = "brazo";                 // Sin usuario en el broker de pruebas
+const char* mqtt_passwd = "Dasd234";                 // Sin contraseña en el broker de pruebas
+
+// Tópicos a publicar
+const char* mqtt_topic_cmd    = "tecnm/itchihuahua/equipo8/voz/comando";
+const char* mqtt_topic_status = "tecnm/itchihuahua/equipo8/voz/estado";
+
+WiFiClient   espClient;
+PubSubClient client(espClient);
+
+// ==================== PARÁMETROS DE DETECCIÓN ====================
+#define EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW 4
+#define HPF_CUTOFF_HZ 70.0f                   // Elimina DC offset y ruido grave sin afectar la voz
+
+const float  CONF_MIN    = 0.70f;  // Confianza mínima para aceptar un comando
+const uint32_t WAIT_MS = 2000; // Una palabra puede llegar a disparar inferencias seguidas
+
+// ==================== ESTRUCTURAS ====================
 typedef struct {
     int16_t *buffers[2];
-    uint8_t buf_select;
-    uint8_t buf_ready;
+    uint8_t  buf_select;
+    uint8_t  buf_ready;
     uint32_t buf_count;
     uint32_t n_samples;
 } inference_t;
 
+// Evento que viaja por queueMQTT desde loop() hasta TaskMQTT
+typedef struct {
+    char  cmd[16];   // "cono", "caja" o "bloque"
+    float conf;      // 0.0 a 1.0
+} VozEvento;
+
+// ==================== VARIABLES GLOBALES ====================
 static inference_t inference;
+/*
 static bool record_status = true;
-static bool debug_nn = false;
+static bool debug_nn = false;*/
+
+QueueHandle_t queueMQTT;
+
+static uint32_t cmd_seq = 0;     // Contador de comandos publicados
+static uint32_t last_pub_ms = 0; // Marca de tiempo de la última publicación
+
+// Confirmación por eco (QoS 0 no devuelve acuse; el ESP32 se suscribe a su propio tópico)
+volatile bool esperandoConfirmacion = false;
+char ultimoPayloadEnviado[96];
+unsigned long tiempoEnvio = 0;
+const unsigned long TIMEOUT_CONFIRMACION_MS = 5000;
+
+// Métricas
+volatile uint32_t eventosDescartadosMQTT = 0;
 
 // Variables de estado del filtro pasa-altas IIR (1er orden)
 static float hpf_alpha = 0.0f;
 static float hpf_prev_x = 0.0f;
 static float hpf_prev_y = 0.0f;
 
+// ==================== FILTRO PASA-ALTAS ====================
 static void hpf_init(float cutoff_hz, float sample_rate_hz) {
     float dt = 1.0f / sample_rate_hz;
     float rc = 1.0f / (2.0f * PI * cutoff_hz);
@@ -104,12 +148,13 @@ static inline int16_t hpf_process(int16_t sample) {
     hpf_prev_x = x;
     hpf_prev_y = y;
 
-    // Saturación para mantener dentro del rango int16_t [-32768, 32767]
+    // Saturación para mantener dentro del rango int16_t
     if (y > 32767.0f) return 32767;
     if (y < -32768.0f) return -32768;
     return (int16_t)y;
 }
 
+// ==================== CAPTURA DE AUDIO ====================
 static void audio_inference_callback(uint32_t n_bytes, int16_t *sampleBuffer) {
     for (uint32_t i = 0; i < (n_bytes >> 1); i++) {
         // Filtrar cada muestra antes de guardarla en el buffer de inferencia
@@ -183,6 +228,123 @@ static int microphone_audio_signal_get_data(size_t offset, size_t length, float 
     return 0;
 }
 
+// ==================== MQTT ====================
+
+// Se ejecuta cuando llega un mensaje al tópico suscrito (el mismo donde se publica).
+// Si coincide con el último enviado, el broker sí distribuyó el mensaje.
+void mqttCallback(char* topic, byte* payload, unsigned int length) {
+    char mensaje[96];
+    size_t len = (length < sizeof(mensaje) - 1) ? length : sizeof(mensaje) - 1;
+    memcpy(mensaje, payload, len);
+    mensaje[len] = '\0';
+
+    if (esperandoConfirmacion && strcmp(mensaje, ultimoPayloadEnviado) == 0) {
+        esperandoConfirmacion = false;
+        Serial.println("[MQTT] Confirmacion recibida: el broker distribuyo el mensaje.");
+    }
+}
+
+void reconnectMQTT() {
+    static unsigned long lastAttempt = 0;
+    unsigned long ahora = millis();
+    if (ahora - lastAttempt < 5000) return;
+    lastAttempt = ahora;
+
+    if (client.connected()) return;
+
+    if (WiFi.status() != WL_CONNECTED) {
+        Serial.println("[MQTT] Sin WiFi, omitiendo reconexion.");
+        return;
+    }
+
+    // ID único por MAC (evita que dos clientes con el mismo ID se expulsen entre sí)
+    String clientId = "ESP32S3-Voz-" + WiFi.macAddress();
+
+    Serial.print("Intentando conectar a MQTT... ");
+    // si el ESP32 se cae, el broker publica "offline
+    if (client.connect(clientId.c_str(), mqtt_user, mqtt_passwd,
+                       mqtt_topic_status, 0, true, "offline")) {
+        Serial.println("Conexion exitosa.");
+        client.subscribe(mqtt_topic_cmd); // Para recibir el eco de confirmación
+        client.publish(mqtt_topic_status, "online", true); // Estado retenido
+    } else {
+        Serial.print("Error rc=");
+        Serial.println(client.state());
+    }
+}
+
+// ==================== TAREAS DE FREERTOS ====================
+
+// Mantiene la conexión WiFi
+void TaskWIFI(void *pvParameters) {
+    while (1) {
+        if (WiFi.status() != WL_CONNECTED) {
+            WiFi.begin(ssid, password);
+            int intentos = 0;
+            while (WiFi.status() != WL_CONNECTED && intentos < 20) {
+                vTaskDelay(pdMS_TO_TICKS(500));
+                intentos++;
+            }
+            if (WiFi.status() == WL_CONNECTED) {
+                Serial.printf("[WiFi] Conectado. IP: %s\n", WiFi.localIP().toString().c_str());
+            }
+        }
+        vTaskDelay(pdMS_TO_TICKS(10000));
+    }
+}
+
+// Mantiene la conexión MQTT y publica los comandos que deja loop() en la cola
+void TaskMQTT(void *pvParameters) {
+    VozEvento ev;
+
+    espClient.setTimeout(3);
+    client.setServer(mqtt_server, mqtt_port);
+    client.setKeepAlive(15);
+    client.setSocketTimeout(3);
+    client.setBufferSize(256);
+    client.setCallback(mqttCallback);
+
+    while (1) {
+        if (!client.connected()) {
+            reconnectMQTT();
+        }
+        client.loop();   // Procesa mensajes entrantes y mantiene el keep-alive
+
+        if (xQueueReceive(queueMQTT, &ev, pdMS_TO_TICKS(50)) == pdTRUE) {
+            if (client.connected()) {
+                JsonDocument doc;
+                doc["cmd"]  = ev.cmd;
+                doc["conf"] = (int)(ev.conf * 100.0f + 0.5f); // Porcentaje de confianza
+
+                char payload[96];
+                serializeJson(doc, payload, sizeof(payload));
+
+                client.publish(mqtt_topic_cmd, payload);
+
+                strncpy(ultimoPayloadEnviado, payload, sizeof(ultimoPayloadEnviado) - 1);
+                ultimoPayloadEnviado[sizeof(ultimoPayloadEnviado) - 1] = '\0';
+                esperandoConfirmacion = true;
+                tiempoEnvio = millis();
+
+                Serial.printf("[MQTT] Publicado: %s\n", payload);
+            } else {
+                // Un comando de voz viejo no sirve: se descarta, no se reencola
+                eventosDescartadosMQTT++;
+                Serial.println("[MQTT] Sin conexion. Comando descartado.");
+            }
+        }
+
+        // Si pasó el timeout sin recibir el eco, solo se registra una advertencia
+        if (esperandoConfirmacion && (millis() - tiempoEnvio > TIMEOUT_CONFIRMACION_MS)) {
+            Serial.println("[MQTT] Advertencia: sin confirmacion del ultimo mensaje publicado.");
+            esperandoConfirmacion = false;
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
+
+// ==================== SETUP ====================
 void setup() {
     Serial.begin(921600);
     delay(1000);
@@ -190,7 +352,7 @@ void setup() {
     // 1. Asignar los pines (BCLK/SCK, WS/LRC, DOUT, DIN/SD, MCLK)
     i2s.setPins(I2S_SCK, I2S_WS, -1, I2S_SD);
 
-    // 2. Iniciar el bus I2S exactamente con la misma configuración de captura (16kHz, 16 bits, Mono, Izquierdo)
+    // 2. Iniciar el bus I2S con la misma configuración de captura (16kHz, 16 bits, Mono, Izquierdo)
     if (!i2s.begin(I2S_MODE_STD, EI_CLASSIFIER_FREQUENCY, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO, I2S_STD_SLOT_LEFT)) {
         Serial.println("Error al iniciar el bus I2S");
         while (1);
@@ -207,9 +369,16 @@ void setup() {
         while (1);
     }
 
+    // 5. Cola y tareas de red (la inferencia nunca espera a la red)
+    queueMQTT = xQueueCreate(5, sizeof(VozEvento));
+
+    xTaskCreatePinnedToCore(TaskWIFI, "WiFi", 4096, NULL, 2, NULL, 0);
+    xTaskCreatePinnedToCore(TaskMQTT, "MQTT", 4096, NULL, 2, NULL, 0);
+
     Serial.println("Inferencia de voz iniciada. Escuchando...");
 }
 
+// ==================== LOOP ====================
 void loop() {
     if (!microphone_inference_record()) {
         return;
@@ -236,9 +405,25 @@ void loop() {
         }
     }
 
-    // Filtra comandos con confianza >= 90% (ignora ruido o clase desconocida)
-    if (max_val >= 0.85f && strcmp(detected_label, "noise") != 0 && strcmp(detected_label, "unknown") != 0) {
+    // Acepta solo comandos con confianza suficiente, ignora ruido/desconocido
+    // y respeta el enfriamiento para no publicar la misma palabra varias veces
+    if (max_val >= CONF_MIN &&
+        strcmp(detected_label, "noise") != 0 &&
+        strcmp(detected_label, "unknown") != 0 &&
+        (millis() - last_pub_ms) > WAIT_MS) {
+
+        last_pub_ms = millis();
         Serial.printf("Comando detectado: %s (%.2f%%)\n", detected_label, max_val * 100.0f);
+
+        VozEvento ev;
+        strncpy(ev.cmd, detected_label, sizeof(ev.cmd) - 1);
+        ev.cmd[sizeof(ev.cmd) - 1] = '\0';
+        ev.conf = max_val;
+
+        if (xQueueSend(queueMQTT, &ev, 0) != pdPASS) {
+            eventosDescartadosMQTT++;
+            Serial.println("[QUEUE ERROR] queueMQTT saturada. Comando descartado.");
+        }
     }
 }
 
