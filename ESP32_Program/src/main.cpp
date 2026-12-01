@@ -97,9 +97,10 @@ const uint32_t WAIT_MS = 2000; // Una palabra puede llegar a disparar inferencia
 typedef struct {
     int16_t *buffers[2];
     uint8_t  buf_select;
-    uint8_t  buf_ready;
+    volatile uint8_t buf_ready;
     uint32_t buf_count;
     uint32_t n_samples;
+    volatile uint32_t overrun_count; // Contador de veces que se llenó un buffer sin haber leído el anterior
 } inference_t;
 
 // Evento que viaja por queueMQTT desde loop() hasta TaskMQTT
@@ -110,9 +111,8 @@ typedef struct {
 
 // ==================== VARIABLES GLOBALES ====================
 static inference_t inference;
-/*
 static bool record_status = true;
-static bool debug_nn = false;*/
+static bool debug_nn = false;
 
 QueueHandle_t queueMQTT;
 
@@ -162,6 +162,12 @@ static void audio_inference_callback(uint32_t n_bytes, int16_t *sampleBuffer) {
         inference.buffers[inference.buf_select][inference.buf_count++] = filtered_sample;
 
         if (inference.buf_count >= inference.n_samples) {
+            // Si buf_ready sigue en 1 aquí, significa que el loop() aún no termina la inferencia anterior
+            if (inference.buf_ready == 1) {
+
+                inference.overrun_count = inference.overrun_count + 1;
+            }
+
             inference.buf_select ^= 1;
             inference.buf_count = 0;
             inference.buf_ready = 1;
@@ -181,6 +187,7 @@ static void capture_samples(void *arg) {
             vTaskDelay(pdMS_TO_TICKS(1));
         }
     }
+
     vTaskDelete(NULL);
 }
 
@@ -200,6 +207,7 @@ static bool microphone_inference_start(void) {
     inference.buf_count = 0;
     inference.n_samples = EI_CLASSIFIER_SLICE_SIZE;
     inference.buf_ready = 0;
+    inference.overrun_count = 0;
     record_status = true;
 
     BaseType_t res = xTaskCreatePinnedToCore(
@@ -375,7 +383,10 @@ void setup() {
     xTaskCreatePinnedToCore(TaskWIFI, "WiFi", 4096, NULL, 2, NULL, 0);
     xTaskCreatePinnedToCore(TaskMQTT, "MQTT", 4096, NULL, 2, NULL, 0);
 
-    Serial.println("Inferencia de voz iniciada. Escuchando...");
+    // Cálculo del tiempo máximo disponible antes de que se llene un búfer
+    float window_ms = ((float)EI_CLASSIFIER_SLICE_SIZE / (float)EI_CLASSIFIER_FREQUENCY) * 1000.0f;
+    Serial.printf("Inferencia de voz iniciada. Escuchando. Buffer: %d muestras (%.1f ms por ventana)\n",
+                  EI_CLASSIFIER_SLICE_SIZE, window_ms);
 }
 
 // ==================== LOOP ====================
@@ -389,11 +400,21 @@ void loop() {
     signal.get_data = &microphone_audio_signal_get_data;
     ei_impulse_result_t result = { 0 };
 
+    // --- INICIO DE MEDICIÓN ---
+    uint32_t t_start = micros();
+
     EI_IMPULSE_ERROR r = run_classifier_continuous(&signal, &result, debug_nn);
+
+    uint32_t t_total_us = micros() - t_start;
+    // --- FIN DE MEDICIÓN ---
+
     if (r != EI_IMPULSE_OK) {
         Serial.printf("Error en el clasificador (%d)\n", r);
         return;
     }
+
+    // Revisa si durante la ejecución de run_classifier_continuous se volvió a llenar otro búfer
+    bool had_overrun = (inference.buf_ready == 1) || (inference.overrun_count > 0);
 
     float max_val = 0.0f;
     const char *detected_label = "";
@@ -427,4 +448,4 @@ void loop() {
     }
 }
 
-#endif
+#endif // MAIN_CAPTURA_H
