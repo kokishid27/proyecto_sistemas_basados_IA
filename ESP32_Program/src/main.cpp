@@ -9,6 +9,7 @@
 #include <Arduino.h>
 #include <ESP_I2S.h>
 #include <reconocimiento_de_voz_robot_inferencing.h>
+#include <string.h>
 // Definición de pines 
 #define I2S_WS 4
 #define I2S_SD 5
@@ -21,7 +22,6 @@ I2SClass i2s;
 
 //si se comenta esta linea no se compila la siguiente parte del programa hasta el else
 //#define MAIN_CAPTURA_H
-
 #ifdef MAIN_CAPTURA_H
 
 #define NUM_SAMPLES 128
@@ -59,6 +59,8 @@ void loop() {
 #define NUM_SAMPLES 128       // Tamaño del buffer de captura  
 #define HPF_CUTOFF_HZ 60.0f  // Frecuencia de corte para eliminar DC offset y ruido grave sin afectar la voz
 
+// En la parte superior, cambia char *before_label = ""; por:
+char before_label[32] = "";
 
 // esta estructura se usa para manejar los buffers de audio y el estado de la inferencia
 typedef struct {
@@ -247,8 +249,21 @@ void loop() {
     }
     //Serial.printf("probabilidades bloque [%.2f]  caja [%.2f]    cono [%.2f]  ruido [%.2f]  \n", result.classification[0].value, result.classification[1].value, result.classification[2].value, result.classification[3].value );
     // Filtra comandos con confianza >= 85% (ignora ruido o clase desconocida)
-   if (max_val >= 0.85f && strcmp(detected_label, "noise") != 0 && strcmp(detected_label, "unknown") != 0) {
-        Serial.printf(">>> Comando detectado: %s (%.2f%%)\n", detected_label, max_val * 100.0f);
+
+    if (max_val >= 0.85f) {
+        
+        // 2. Si es ruido o desconocido, "limpiamos" el historial para permitir repetir el mismo comando después
+        if (strcmp(detected_label, "ruido") == 0 || strcmp(detected_label, "unknown") == 0) {
+            before_label[0] = '\0'; 
+        } 
+        // 3. Si es un comando válido Y es diferente al último ejecutado
+        else if (strcmp(before_label, detected_label) != 0) {
+            Serial.printf(">>> Comando detectado: %s (%.2f%%)\n", detected_label, max_val * 100.0f);
+            
+            // Guardamos el comando de forma segura
+            strncpy(before_label, detected_label, sizeof(before_label) - 1);
+            before_label[sizeof(before_label) - 1] = '\0';
+        }
     }
 }
 
