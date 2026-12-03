@@ -70,14 +70,14 @@ void loop() {
 // ================= MODO INFERENCIA (EDGE IMPULSE) + MQTT =================
 
 // ==================== CONFIGURACIÓN DE RED Y BROKER ====================
-const char* ssid     = "Lab_Electronica2";                    // Nombre de la red WiFi
-const char* password = "soyelectronico2026";                    // Contraseña de la red WiFi
+const char* ssid     = "";                    // Nombre de la red WiFi
+const char* password = "";                    // Contraseña de la red WiFi
 
 // Para pruebas, broker público. Para el proyecto real, IP de la Raspberry Pi
 const char* mqtt_server = "mqtt-dashboard.com";
 const int   mqtt_port   = 1883;
-const char* mqtt_user   = "brazo";                 // Sin usuario en el broker de pruebas
-const char* mqtt_passwd = "Dasd234";                 // Sin contraseña en el broker de pruebas
+const char* mqtt_user   = "";                 // Sin usuario en el broker de pruebas
+const char* mqtt_passwd = "";                 // Sin contraseña en el broker de pruebas
 
 // Tópicos a publicar
 const char* mqtt_topic_cmd    = "tecnm/itchihuahua/equipo8/voz/comando";
