@@ -7,12 +7,12 @@
 
 // Sin USAR_VOZ ni MODO_CAPTURA, este archivo queda vacío (no se compila Edge Impulse ni el I2S)
 #if defined(USAR_VOZ) || defined(MODO_CAPTURA)
-#include <driver/i2s.h>   // driver I2S de ESP-IDF (incluido en el núcleo Arduino-ESP32 2.x)
+#include <ESP_I2S.h>  // driver I2S de ESP-IDF (incluido en el núcleo Arduino-ESP32 2.x)
 #include <reconocimiento_de_voz_robot_inferencing.h>
 
 #define NUM_SAMPLES 128   // tamaño del bloque que se lee del micrófono
-#define I2S_PUERTO  I2S_NUM_0
 
+I2SClass i2s;
 // ---------------------------------------------------------------- micrófono I2S (driver IDF)
 
 /**
@@ -21,29 +21,11 @@
  * @note Esta función se llama desde la tarea capture_samples() y no debe llamarse directamente desde el programa principal
  */
 static bool i2s_iniciar(uint32_t frecuencia) {
-    i2s_config_t cfg = {};
-    cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX);
-    cfg.sample_rate = frecuencia;
-    cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
-    cfg.channel_format = I2S_CHANNEL_FMT_ONLY_LEFT;     // si solo llega silencio, prueba ONLY_RIGHT
-    cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
-    cfg.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
-    cfg.dma_buf_count = 8;
-    cfg.dma_buf_len = 256;
-    cfg.use_apll = false;
-    cfg.tx_desc_auto_clear = false;
-    cfg.fixed_mclk = 0;
-
-    i2s_pin_config_t pines = {};
-    pines.mck_io_num = I2S_PIN_NO_CHANGE;                // sin MCLK (si no, usaría el GPIO0)
-    pines.bck_io_num = I2S_SCK;
-    pines.ws_io_num = I2S_WS;
-    pines.data_out_num = I2S_PIN_NO_CHANGE;
-    pines.data_in_num = I2S_SD;
-
-    if (i2s_driver_install(I2S_PUERTO, &cfg, 0, NULL) != ESP_OK) return false;
-    if (i2s_set_pin(I2S_PUERTO, &pines) != ESP_OK) return false;
-    i2s_zero_dma_buffer(I2S_PUERTO);
+   i2s.setPins(I2S_SCK, I2S_WS, -1, I2S_SD);
+   if (!i2s.begin(I2S_MODE_STD, frecuencia, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO, I2S_STD_SLOT_LEFT)) {
+    Serial.println("Error al iniciar el bus I2S");
+    while (1); // Detener si hay fallo
+  }
     return true;
 }
 
@@ -54,11 +36,7 @@ static bool i2s_iniciar(uint32_t frecuencia) {
  * @return Número de bytes leídos
  * @note Esta función se llama desde la tarea capture_samples() y no debe llamarse directamente desde el programa principal
  */
-static size_t i2s_leer(void *destino, size_t bytes) {
-    size_t leidos = 0;
-    i2s_read(I2S_PUERTO, destino, bytes, &leidos, portMAX_DELAY);
-    return leidos;
-}
+
 
 // ---------------------------------------------------------------------------------- estado
 
@@ -150,7 +128,7 @@ static void audio_inference_callback(uint32_t n_bytes, int16_t *sampleBuffer) {
 static void capture_samples(void *arg) {
     int16_t sampleBuffer[NUM_SAMPLES];
     while (record_status) {
-        size_t bytesRead = i2s_leer(sampleBuffer, sizeof(sampleBuffer));
+        size_t bytesRead = i2s.readBytes((char *)sampleBuffer, sizeof(sampleBuffer));
         if (bytesRead > 0) {
             audio_inference_callback(bytesRead, sampleBuffer);
         } else {
@@ -285,7 +263,7 @@ void voz_captura_iniciar() {
 
 void voz_captura_loop() {
     static int16_t sBuffer[NUM_SAMPLES];
-    size_t bytesRead = i2s_leer(sBuffer, sizeof(sBuffer));
+    size_t bytesRead = i2s.readBytes((char *)sBuffer, sizeof(sBuffer));
     if (bytesRead > 0) {
         Serial.write((uint8_t *)sBuffer, bytesRead);   // audio crudo por USB
     }

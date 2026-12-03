@@ -17,22 +17,24 @@
 // Reconocimiento de voz. COMENTADO = el robot funciona SIN voz (solo MQTT + servos);
 // los pedidos se hacen desde la Raspi (escribiendo el nombre, clic o teclas 1/2/3 en YOLO.py).
 // Descomenta para volver a activar el micrófono y Edge Impulse.
-// #define USAR_VOZ
-
+#define USAR_VOZ
+/*
 // ================================== RED / BROKER ==================================
 /*#define WIFI_SSID        ""       // misma red que la Raspberry Pi (2.4 GHz)
 #define WIFI_PASS        ""
 #define MQTT_HOST        ""           // IP de la Raspberry Pi (Mosquitto)
 #define MQTT_PORT        1883
-#define MQTT_USUARIO     ""
-#define MQTT_CLAVE       ""     // la de crear_broker.sh
+#define MQTT_USUARIO     "brazo"
+#define MQTT_CLAVE       "Dasd234"     // la de crear_broker.sh
 */
-#define WIFI_SSID        ""       // misma red que la Raspberry Pi (2.4 GHz)
-#define WIFI_PASS        ""
-#define MQTT_HOST        ""           // IP de la Raspberry Pi (Mosquitto)
+// ================================== RED / BROKER ==================================
+
+#define WIFI_SSID        "IZZI-5C96"       // misma red que la Raspberry Pi (2.4 GHz)
+#define WIFI_PASS        "DCA633B25C96"
+#define MQTT_HOST        "192.168.0.25"           // IP de la Raspberry Pi (Mosquitto)
 #define MQTT_PORT        1883
-#define MQTT_USUARIO     ""
-#define MQTT_CLAVE       ""     // la de crear_broker.sh
+#define MQTT_USUARIO     "brazo"
+#define MQTT_CLAVE       "Dasd234"     // la de crear_broker.sh
 
 // =================================== TÓPICOS ======================================
 // Comando de voz detectado por la ESP32 y enviado a la Raspi 
@@ -71,8 +73,7 @@ static const int   PINES_SERVOS[NUM_SERVOS]     = { 15,   7,  16,  17,  18,   8 
 // Pines de la ESP32 normal 4, 5 y 6 son del micrófono, así que los servos van en otros pines
 static const int   PINES_SERVOS[NUM_SERVOS]     = {  4,   5,  16,  23,  18,  19 };
 #endif
-static const float LIM_MIN[NUM_SERVOS]          = {  0,   0,   0,  70,   0,  40 };
+static const float LIM_MIN[NUM_SERVOS]          = {  0,   0,   0,  70,   0,  35 };
 static const float LIM_MAX[NUM_SERVOS]          = {180, 115, 180, 180, 180, 105 };
 static const float POSICION_INICIAL[NUM_SERVOS] = { 90,  90,   90,  90,  90, 105 };
-// Macro para suavizar el movimiento de los servo
-#define PASO_SUAVIZADO_INICIAL  0.5f   // grados por ciclo de 20 ms 
+#define PASO_SUAVIZADO_INICIAL  0.5f   // grados por ciclo de 20 ms (0.5 = lento y seguro)

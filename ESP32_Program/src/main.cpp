@@ -30,6 +30,8 @@
 #include <Arduino.h>
 #include "config.h"
 #include "voz.h"
+#include <Network.h>
+#include <WiFi.h>
 
 #ifdef MODO_CAPTURA
 // ======================= MODO CAPTURA DE AUDIO (dataset) =======================
