@@ -18,20 +18,21 @@
 // #define USAR_VOZ
 
 // ================================== RED / BROKER ==================================
-/*#define WIFI_SSID        "Lab-Electronica2"       // misma red que la Raspberry Pi (2.4 GHz)
-#define WIFI_PASS        "soyelectronico2026"
-#define MQTT_HOST        "192.168.98.182"           // IP de la Raspberry Pi (Mosquitto)
+#define WIFI_SSID        "Kok"       // misma red que la Raspberry Pi (2.4 GHz)
+#define WIFI_PASS        "dasd1234"
+#define MQTT_HOST        "10.217.96.101"           // IP de la Raspberry Pi (Mosquitto)
 #define MQTT_PORT        1883
 #define MQTT_USUARIO     "brazo"
 #define MQTT_CLAVE       "Dasd234"     // la de crear_broker.sh
-*/
+
+/*
 #define WIFI_SSID        "IZZI-5C96"       // misma red que la Raspberry Pi (2.4 GHz)
 #define WIFI_PASS        "DCA633B25C96"
 #define MQTT_HOST        "192.168.0.25"           // IP de la Raspberry Pi (Mosquitto)
 #define MQTT_PORT        1883
 #define MQTT_USUARIO     "brazo"
 #define MQTT_CLAVE       "Dasd234"     // la de crear_broker.sh
-
+*/
 // =================================== TÓPICOS ======================================
 // (Los mismos que usa YOLO.py en la Raspi: no los cambies sin cambiarlos allá también)
 #define TOPIC_VOZ_CMD         "tecnm/itchihuahua/equipo8/voz/comando"  // ESP32 -> Raspi  {"cmd":"caja","conf":87}
