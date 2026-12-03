@@ -75,5 +75,5 @@ static const int   PINES_SERVOS[NUM_SERVOS]     = {  4,   5,  16,  23,  18,  19 
 #endif
 static const float LIM_MIN[NUM_SERVOS]          = {  0,   0,   0,  70,   0,  35 };
 static const float LIM_MAX[NUM_SERVOS]          = {180, 115, 180, 180, 180, 105 };
-static const float POSICION_INICIAL[NUM_SERVOS] = { 90,  90,   90,  90,  90, 105 };
+static const float POSICION_INICIAL[NUM_SERVOS] = { 90,  90,   90,  90,  0, 35 };
 #define PASO_SUAVIZADO_INICIAL  0.5f   // grados por ciclo de 20 ms (0.5 = lento y seguro)

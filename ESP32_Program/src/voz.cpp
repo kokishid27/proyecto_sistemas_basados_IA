@@ -11,6 +11,7 @@
 #include <reconocimiento_de_voz_robot_inferencing.h>
 
 #define NUM_SAMPLES 128   // tamaño del bloque que se lee del micrófono
+static volatile float current_instant_rms = 0.0f;
 
 I2SClass i2s;
 // ---------------------------------------------------------------- micrófono I2S (driver IDF)
@@ -97,6 +98,7 @@ static inline int16_t hpf_process(int16_t sample) {
     return (int16_t)y;
 }
 
+ 
 // ------------------------------------------------------------------------- captura de audio
 
 /**
@@ -106,16 +108,35 @@ static inline int16_t hpf_process(int16_t sample) {
  * @note Esta función se llama desde la tarea capture_samples() y no debe llamarse directamente desde el programa principal
  */
 static void audio_inference_callback(uint32_t n_bytes, int16_t *sampleBuffer) {
-    for (uint32_t i = 0; i < (n_bytes >> 1); i++) {
-        inference.buffers[inference.buf_select][inference.buf_count++] = hpf_process(sampleBuffer[i]);
+    uint32_t num_read = n_bytes >> 1;
+    uint64_t sum_squares = 0;
+
+    for (uint32_t i = 0; i < num_read; i++) {
+        int16_t filtered_sample = hpf_process(sampleBuffer[i]);
+        inference.buffers[inference.buf_select][inference.buf_count++] = filtered_sample;
+
+        // Acumula energía del micro-bloque de 8 ms
+        int32_t s = (int32_t)filtered_sample;
+        sum_squares += (uint64_t)(s * s);
 
         if (inference.buf_count >= inference.n_samples) {
             if (inference.buf_ready == 1) {
                 inference.overrun_count = inference.overrun_count + 1;
             }
+
             inference.buf_select ^= 1;
             inference.buf_count = 0;
             inference.buf_ready = 1;
+        }
+    }
+
+    // Cálculo RMS instantáneo cada 8 ms (Core 0)
+    if (num_read > 0) {
+        float instant_rms = sqrtf((float)sum_squares / (float)num_read);
+        current_instant_rms = instant_rms;
+
+        if (instant_rms >= VAD_RMS_THRESHOLD) {
+            last_voice_time_ms = millis(); // Disparo inmediato sin esperar a llenar el buffer grande
         }
     }
 }
