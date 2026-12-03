@@ -47,7 +47,7 @@
 #include "edge-impulse-sdk/classifier/inferencing_engines/engines.h"
 #include "edge-impulse-sdk/classifier/postprocessing/ei_postprocessing_common.h"
 
-const char* ei_classifier_inferencing_categories_1166698_1[] = { "bloque", "caja", "cono", "ruido" };
+const char* ei_classifier_inferencing_categories_1166698_1[] = { "bloque", "caja", "cono", "ruido", "unknown" };
 
 ei_dsp_named_axis_t ei_dsp_config_1166698_29_named_axes[] = {
     { .name = "Signal", .axis = 0 }
@@ -153,7 +153,7 @@ const ei_impulse_t impulse_1166698_1 = {
     .project_name = "reconocimiento_de_voz_robot",
     .impulse_id = 1,
     .impulse_name = "Impulse #1",
-    .deploy_version = 12,
+    .deploy_version = 18,
 
     .nn_input_frame_size = 637,
     .raw_sample_count = 16000,
@@ -184,7 +184,7 @@ const ei_impulse_t impulse_1166698_1 = {
     .slices_per_model_window = 4,
 
     .has_anomaly = EI_ANOMALY_TYPE_UNKNOWN,
-    .label_count = 4,
+    .label_count = 5,
     .categories = ei_classifier_inferencing_categories_1166698_1,
     .results_type = EI_CLASSIFIER_TYPE_CLASSIFICATION,
     .freeform_outputs_size = freeform_outputs_1166698_1_size,
