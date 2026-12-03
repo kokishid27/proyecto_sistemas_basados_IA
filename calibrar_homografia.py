@@ -32,7 +32,7 @@ import numpy as np
 
 # =====================  CAMBIA ESTO CON TUS MEDIDAS (en cm)  =====================
 # Orden sugerido: superior-izquierda, superior-derecha, inferior-derecha, inferior-izquierda
-# (tal como se ven en la imagen). Los valores de ejemplo NO son tuyos: mídelos.
+# (tal como se ven en la imagen)
 PUNTOS_CM = [
     (9.0,  16.65),   # 1: esquina interna cinta superior-izquierda
     (9.0, -15.0),   # 2: esquina interna cinta superior-derecha
@@ -57,6 +57,14 @@ def parse_args():
 
 # ------------------------------------------------------------------ cámara
 def abrir_camara(indice, ancho, alto):
+    '''
+    @brief  Abre la cámara con el índice dado y configura resolución y buffer
+    @param  indice  Índice de la cámara (0, 1, ...)
+    @param  ancho   Ancho de captura en píxeles
+    @param  alto    Alto de captura en píxeles
+    @return Objeto cv2.VideoCapture
+    @note   Se usa CAP_V4L2 y MJPG para que funcione en Raspberry Pi con la cámara USB Logitech C270
+    '''
     cap = cv2.VideoCapture(indice, cv2.CAP_V4L2)
     if not cap.isOpened():
         raise RuntimeError(f"No se pudo abrir /dev/video{indice}")
@@ -68,7 +76,13 @@ def abrir_camara(indice, ancho, alto):
 
 
 def foto_promedio(cap, recorte, n=8):
-    """Promedia varias fotos para reducir ruido y que las esquinas se vean más nítidas."""
+    """
+    @brief  Promedia varias fotos para reducir ruido y que las esquinas se vean más nítidas.
+    @param  cap     Objeto cv2.VideoCapture
+    @param  recorte Coordenadas del área de interés (x, y, w, h)
+    @param  n       Número de fotos a promediar
+    @return Imagen promediada
+    """
     for _ in range(5):          # descartar fotos viejas del buffer
         cap.read()
     acumulado = None
@@ -87,6 +101,13 @@ def foto_promedio(cap, recorte, n=8):
 
 
 def leer_recorte(ruta, ancho_real, alto_real):
+    '''
+    @brief  Lee el JSON de ajustar_camara.py y devuelve el recorte en píxeles del tamaño real
+    @param  ruta        Ruta del JSON
+    @param  ancho_real  Ancho real del área de interés en cm
+    @param  alto_real   Alto real del área de interés en cm
+    @return Tupla con el recorte en píxeles y el diccionario de configuración
+    '''
     d = json.loads(Path(ruta).read_text())
     sx, sy = ancho_real / d["ancho_captura"], alto_real / d["alto_captura"]
     return (int(d["x"] * sx), int(d["y"] * sy), int(d["w"] * sx), int(d["h"] * sy)), d
@@ -94,6 +115,12 @@ def leer_recorte(ruta, ancho_real, alto_real):
 
 # ------------------------------------------------------------------ matemáticas
 def calcular_homografia(pix, cm):
+    '''
+    @brief  Calcula la homografía píxel -> cm a partir de los puntos marcados y sus coordenadas reales
+    @param  pix  Lista de puntos en píxeles [(u, v), ...]
+    @param  cm   Lista de puntos en centímetros [(x, y), ...]
+    @return Matriz 3x3 de homografía
+    @note   Si hay 4 puntos, se usa getPerspectiveTransform; si hay más, se usa findHomography (mínimos cuadrados)'''
     pix = np.array(pix, dtype=np.float32)
     cm = np.array(cm, dtype=np.float32)
     if len(pix) == 4:
@@ -109,16 +136,37 @@ def calcular_homografia(pix, cm):
 
 
 def pix_a_cm(H, u, v):
+    '''
+    @brief  Convierte coordenadas de píxel a centímetros usando la homografía
+    @param  H   Matriz 3x3 de homografía
+    @param  u   Coordenada x en píxeles
+    @param  v   Coordenada y en píxeles
+    @return Tupla con las coordenadas (x, y) en centímetros
+    '''
     p = cv2.perspectiveTransform(np.array([[[u, v]]], dtype=np.float32), H)
     return float(p[0, 0, 0]), float(p[0, 0, 1])
 
 
 def cm_a_pix(Hinv, x, y):
+    '''
+    @brief  Convierte coordenadas de centímetros a píxeles usando la homografía inversa
+    @param  Hinv Matriz 3x3 de homografía inversa
+    @param  x   Coordenada x en centímetros
+    @param  y   Coordenada y en centímetros
+    @return Tupla con las coordenadas (u, v) en píxeles
+    '''
     p = cv2.perspectiveTransform(np.array([[[x, y]]], dtype=np.float32), Hinv)
     return float(p[0, 0, 0]), float(p[0, 0, 1])
 
 
 def errores(H, pix, cm):
+    '''
+    @brief  Calcula el error de cada punto al aplicar la homografía
+    @param  H   Matriz 3x3 de homografía
+    @param  pix Lista de puntos en píxeles [(u, v), ...]
+    @param  cm  Lista de puntos en centímetros [(x, y), ...]
+    @return Lista con los errores de cada punto
+    '''
     errs = []
     for (u, v), (x, y) in zip(pix, cm):
         xe, ye = pix_a_cm(H, u, v)
@@ -128,11 +176,27 @@ def errores(H, pix, cm):
 
 # ------------------------------------------------------------------ dibujo
 def texto(img, t, pos, color=(255, 255, 255), escala=0.5):
+    '''
+    @brief  Escribe texto en la imagen con borde para que se vea sobre cualquier fondo
+    @param  img     Imagen (BGR)
+    @param  t       Texto a escribir
+    @param  pos     Posición (x, y)
+    @param  color   Color del texto
+    @param  escala  Escala del texto
+    '''
     cv2.putText(img, t, pos, cv2.FONT_HERSHEY_SIMPLEX, escala, (0, 0, 0), 3)
     cv2.putText(img, t, pos, cv2.FONT_HERSHEY_SIMPLEX, escala, color, 1)
 
 
 def dibujar_cuadricula(img, Hinv, cm_pts, paso=5.0, escala=1.0):
+    '''
+    @brief  Dibuja una cuadrícula en la imagen basada en puntos en centímetros
+    @param  img     Imagen (BGR)
+    @param  Hinv    Matriz 3x3 de homografía inversa
+    @param  cm_pts  Lista de puntos en centímetros [(x, y), ...]
+    @param  paso    Paso de la cuadrícula en centímetros
+    @param  escala  Escala del dibujo
+    '''
     xs = [p[0] for p in cm_pts]
     ys = [p[1] for p in cm_pts]
     x0, x1 = np.floor(min(xs) / paso) * paso, np.ceil(max(xs) / paso) * paso
@@ -266,5 +330,6 @@ def main():
     cv2.destroyAllWindows()
 
 
+# Para que se pueda importar sin ejecutar el programa
 if __name__ == "__main__":
     main()
