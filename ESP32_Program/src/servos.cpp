@@ -14,6 +14,12 @@
 #define SERVO_PULSO_MIN  544.0f
 #define SERVO_PULSO_MAX  2400.0f
 
+/**
+ * @brief Conecta un servo al pin correspondiente usando el PWM del ESP32
+ * @param i Índice del servo (0 a NUM_SERVOS-1)
+ * @note Esta función se llama desde la tareaServos() y no debe llamarse directamente desde el programa principal
+ * @note Compilación condicional según la versión de Arduino-ESP32: a partir de la 3.0 se usa ledcAttach() en lugar de ledcSetup() + ledcAttachPin()
+ */
 static void servo_conectar(int i) {
 #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
     ledcAttach(PINES_SERVOS[i], SERVO_FREQ_HZ, SERVO_RES_BITS);
@@ -23,9 +29,16 @@ static void servo_conectar(int i) {
 #endif
 }
 
+/**
+ * @brief Escribe un ángulo en un servo
+ * @param i Índice del servo (0 a NUM_SERVOS-1)
+ * @param angulo Ángulo en grados (0 a 180)
+ * @note Esta función se llama desde la tareaServos() y no debe llamarse directamente desde el programa principal
+ */
 static void servo_escribir(int i, float angulo) {
     angulo = constrain(angulo, 0.0f, 180.0f);
     float pulso_us = SERVO_PULSO_MIN + (SERVO_PULSO_MAX - SERVO_PULSO_MIN) * angulo / 180.0f;
+    // Convierte el pulso en microsegundos a un valor de duty cycle para el PWM del ESP32
     uint32_t duty = (uint32_t)(pulso_us / (1000000.0f / SERVO_FREQ_HZ) * ((1 << SERVO_RES_BITS) - 1));
 #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
     ledcWrite(PINES_SERVOS[i], duty);
@@ -34,19 +47,30 @@ static void servo_escribir(int i, float angulo) {
 #endif
 }
 
+/**
+ * @brief Estructura para enviar ángulos objetivo a los servos
+ */
 typedef struct {
     float objetivos[NUM_SERVOS];
 } MensajeAngulos;
 
+// Cola para enviar comandos de ángulos a la tarea de servos
 static QueueHandle_t colaServos;              // 1 elemento: siempre gana el comando más reciente
 
+// Ángulos actuales y objetivo de los servos, paso de suavizado y estado del brazo
 static float angulosActuales[NUM_SERVOS];
 static float angulosObjetivo[NUM_SERVOS];
 static volatile float pasoSuavizado = PASO_SUAVIZADO_INICIAL;
 static volatile bool brazoEnPosicion = true;
 
 // ---------------------------------------------------------------------------- movimiento
+
+/**
+ * @brief Mueve los servos suavemente hacia el objetivo, paso a paso
+ * @note Esta función se llama desde la tareaServos() y no debe llamarse directamente desde el programa principal
+ */
 static void moverServosSuavemente() {
+    // Mueve cada servo un paso hacia el objetivo, si no ha llegado aún
     bool posicionCompleta = true;
     for (int i = 0; i < NUM_SERVOS; i++) {
         float error = angulosObjetivo[i] - angulosActuales[i];
@@ -61,14 +85,26 @@ static void moverServosSuavemente() {
     brazoEnPosicion = posicionCompleta;
 }
 
+/**
+ * @brief Envía un conjunto de ángulos objetivo a los servos
+ * @param angulos Array con los ángulos objetivo (0 a 180)
+ * @note Esta función se llama desde la tareaServos() y no debe llamarse directamente desde el programa principal
+ */
 static void enviarObjetivo(const float angulos[NUM_SERVOS]) {
     MensajeAngulos msj;
     for (int i = 0; i < NUM_SERVOS; i++) {
         msj.objetivos[i] = constrain(angulos[i], LIM_MIN[i], LIM_MAX[i]);
     }
+    // Enviar a la cola: si ya hay un mensaje, se sobrescribe con el nuevo
     xQueueOverwrite(colaServos, &msj);
 }
 
+/**
+ * @brief Tarea para controlar los servos
+ * @param parameter Parámetro de la tarea
+ * @note Esta función se ejecuta en segundo plano y mueve los servos hacia el objetivo paso a paso
+ * @note No debe llamarse directamente desde el programa principal
+ */
 static void tareaServos(void *parameter) {
     MensajeAngulos msj;
     bool movimientoPendiente = false;
@@ -82,6 +118,7 @@ static void tareaServos(void *parameter) {
 
         moverServosSuavemente();
 
+        // Si había un movimiento pendiente y ya hemos llegado a la posición, avisamos con LISTO
         if (movimientoPendiente && brazoEnPosicion) {
             mqtt_responder("LISTO");
             movimientoPendiente = false;
@@ -90,7 +127,8 @@ static void tareaServos(void *parameter) {
     }
 }
 
-// ------------------------------------------------------------------------------ API pública
+// --------------------------------------------------------------------------- API pública
+
 void servos_iniciar() {
     for (int i = 0; i < NUM_SERVOS; i++) {
         angulosActuales[i] = constrain(POSICION_INICIAL[i], LIM_MIN[i], LIM_MAX[i]);
@@ -109,6 +147,7 @@ void servos_iniciar() {
 
 void servos_procesar_comando(const char *linea) {
     switch (linea[0]) {
+        // Comando A,a1,a2,a3,a4,a5,a6: mover a esos ángulos
         case 'A': {
             float a[NUM_SERVOS];
             int leidos = sscanf(linea, "A,%f,%f,%f,%f,%f,%f", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]);
@@ -120,11 +159,12 @@ void servos_procesar_comando(const char *linea) {
             }
             break;
         }
+        // Comando H: ir a la posición inicial
         case 'H':
             enviarObjetivo(POSICION_INICIAL);
             mqtt_responder("ACK");
             break;
-
+        // Comando V,paso: velocidad de movimiento (grados cada 20 ms)
         case 'V': {
             float paso;
             if (sscanf(linea, "V,%f", &paso) == 1 && paso > 0.0f && paso <= 10.0f) {
@@ -135,6 +175,7 @@ void servos_procesar_comando(const char *linea) {
             }
             break;
         }
+        // Comando P: ángulos actuales
         case 'P': {
             char buf[72];
             snprintf(buf, sizeof(buf), "POS,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f",

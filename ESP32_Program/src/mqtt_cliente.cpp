@@ -25,6 +25,7 @@ static QueueHandle_t colaRespuestas;  // char[72]    -> publicar en TOPIC_BRAZO_
 
 // Confirmación por eco: la ESP32 también escucha su propio tópico de voz
 static volatile bool esperandoEco = false;
+// Carga útil del último comando de voz publicado, para comparar con el eco recibido
 static char ultimoPayload[96];
 static unsigned long tiempoEnvio = 0;
 static const unsigned long TIMEOUT_ECO_MS = 5000;
@@ -50,6 +51,11 @@ static void alRecibirMensaje(char *topic, byte *payload, unsigned int length) {
 }
 
 // ------------------------------------------------------------------------------ conexión
+
+/**
+ * @brief Reconecta al broker MQTT si no está conectado
+ * @note Esta función se llama desde la tareaMQTT() y no debe llamarse directamente desde el programa principal
+ */
 static void reconectarMQTT() {
     static unsigned long ultimoIntento = 0;
     if (millis() - ultimoIntento < 3000) return;
@@ -73,7 +79,14 @@ static void reconectarMQTT() {
     }
 }
 
+/**
+ * @brief Tarea que maneja la conexión WiFi y la reconexión automática
+ * @note Esta tarea se ejecuta en segundo plano y mantiene la conexión WiFi activa
+ * @note No debe llamarse directamente desde el programa principal
+ */
 static void tareaWiFi(void *pvParameters) {
+    // Configuración inicial de WiFi
+    // La ESP32 se conecta como cliente (STA) a la red WiFi definida en config.h
     WiFi.mode(WIFI_STA);
     while (true) {
         if (WiFi.status() != WL_CONNECTED) {
@@ -93,16 +106,24 @@ static void tareaWiFi(void *pvParameters) {
     }
 }
 
-// Única tarea que usa el cliente MQTT
+/**
+ * @brief Tarea que maneja la conexión MQTT y la publicación de mensajes
+ * @note Esta tarea se ejecuta en segundo plano y mantiene la conexión MQTT activa  
+ * @note No debe llamarse directamente desde el programa principal
+ */
 static void tareaMQTT(void *pvParameters) {
     VozEvento ev;
     char respuesta[LARGO_RESPUESTA];
 
+    // Configuración inicial del cliente MQTT
     espClient.setTimeout(3);
+    // Configuración del cliente MQTT
     client.setServer(MQTT_HOST, MQTT_PORT);
+    // Configuración de keep-alive, timeout y tamaño de buffer
     client.setKeepAlive(15);
     client.setSocketTimeout(3);
     client.setBufferSize(256);
+    // Configuración de la función de callback para mensajes entrantes
     client.setCallback(alRecibirMensaje);
 
     while (true) {
@@ -140,13 +161,14 @@ static void tareaMQTT(void *pvParameters) {
     }
 }
 
-// --------------------------------------------------------------------------- API pública
 void mqtt_iniciar() {
+    // Crear colas y tareas
     colaVoz = xQueueCreate(5, sizeof(VozEvento));
     colaRespuestas = xQueueCreate(10, LARGO_RESPUESTA);
     xTaskCreatePinnedToCore(tareaWiFi, "WiFi", 4096, NULL, 2, NULL, 0);
     xTaskCreatePinnedToCore(tareaMQTT, "MQTT", 6144, NULL, 2, NULL, 0);
 }
+
 
 void mqtt_publicar_voz(const char *comando, float conf) {
     VozEvento ev;

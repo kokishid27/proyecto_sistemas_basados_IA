@@ -14,7 +14,12 @@
 #define I2S_PUERTO  I2S_NUM_0
 
 // ---------------------------------------------------------------- micrófono I2S (driver IDF)
-// Misma configuración que usaban con ESP_I2S: 16 bits, mono, canal izquierdo.
+
+/**
+ * @brief Inicializa el bus I2S para leer del micrófono
+ * @param frecuencia Frecuencia de muestreo (Hz)
+ * @note Esta función se llama desde la tarea capture_samples() y no debe llamarse directamente desde el programa principal
+ */
 static bool i2s_iniciar(uint32_t frecuencia) {
     i2s_config_t cfg = {};
     cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX);
@@ -42,6 +47,13 @@ static bool i2s_iniciar(uint32_t frecuencia) {
     return true;
 }
 
+/**
+ * @brief Lee datos del bus I2S
+ * @param destino Puntero al buffer donde se almacenarán los datos leídos
+ * @param bytes Número de bytes a leer
+ * @return Número de bytes leídos
+ * @note Esta función se llama desde la tarea capture_samples() y no debe llamarse directamente desde el programa principal
+ */
 static size_t i2s_leer(void *destino, size_t bytes) {
     size_t leidos = 0;
     i2s_read(I2S_PUERTO, destino, bytes, &leidos, portMAX_DELAY);
@@ -49,6 +61,11 @@ static size_t i2s_leer(void *destino, size_t bytes) {
 }
 
 // ---------------------------------------------------------------------------------- estado
+
+/**
+ * @brief Estructura para manejar la inferencia de voz con doble búfer
+ * @note Se llena un búfer mientras el otro se clasifica, para no perder muestras
+ */
 typedef struct {
     int16_t *buffers[2];              // doble búfer: uno se llena mientras el otro se clasifica
     uint8_t  buf_select;              // cuál se está llenando
@@ -64,8 +81,20 @@ static bool debug_nn = false;
 static uint32_t ultimo_comando_ms = 0;
 
 // ------------------------------------------------------------------- filtro pasa-altas IIR
+
+/**
+ * @brief Variables del filtro pasa-altas IIR
+ * @note Se usan para filtrar el ruido de baja frecuencia del micrófono I2S, como el ruido de ventiladores o del propio brazo robótico
+ * @note Se llama desde la tarea capture_samples() y no debe llamarse directamente desde el programa principal
+ */
 static float hpf_alpha = 0.0f, hpf_prev_x = 0.0f, hpf_prev_y = 0.0f;
 
+/**
+ * @brief Inicializa el filtro pasa-altas IIR
+ * @param cutoff_hz Frecuencia de corte del filtro (Hz)
+ * @param sample_rate_hz Frecuencia de muestreo (Hz)
+ * @note Esta función se llama desde la tarea capture_samples() y no debe llamarse directamente desde el programa principal
+ */
 static void hpf_init(float cutoff_hz, float sample_rate_hz) {
     float dt = 1.0f / sample_rate_hz;
     float rc = 1.0f / (2.0f * PI * cutoff_hz);
@@ -74,6 +103,12 @@ static void hpf_init(float cutoff_hz, float sample_rate_hz) {
     hpf_prev_y = 0.0f;
 }
 
+/**
+ * @brief Procesa una muestra de audio con el filtro pasa-altas IIR
+ * @param sample Muestra de audio (int16_t)
+ * @return Muestra filtrada (int16_t)
+ * @note Esta función se llama desde la tarea capture_samples() y no debe llamarse directamente desde el programa principal
+ */
 static inline int16_t hpf_process(int16_t sample) {
     float x = (float)sample;
     float y = hpf_alpha * (hpf_prev_y + x - hpf_prev_x);
@@ -85,6 +120,13 @@ static inline int16_t hpf_process(int16_t sample) {
 }
 
 // ------------------------------------------------------------------------- captura de audio
+
+/**
+ * @brief Callback que recibe muestras de audio del micrófono I2S y las procesa con el filtro pasa-altas
+ * @param n_bytes Número de bytes leídos del micrófono
+ * @param sampleBuffer Puntero al buffer de muestras de audio (int16_t)
+ * @note Esta función se llama desde la tarea capture_samples() y no debe llamarse directamente desde el programa principal
+ */
 static void audio_inference_callback(uint32_t n_bytes, int16_t *sampleBuffer) {
     for (uint32_t i = 0; i < (n_bytes >> 1); i++) {
         inference.buffers[inference.buf_select][inference.buf_count++] = hpf_process(sampleBuffer[i]);
@@ -100,6 +142,11 @@ static void audio_inference_callback(uint32_t n_bytes, int16_t *sampleBuffer) {
     }
 }
 
+/**
+ * @brief Tarea que captura muestras de audio del micrófono I2S y las envía al callback de inferencia
+ * @param arg Parámetro de la tarea (no se usa)
+ * @note Esta función se ejecuta en segundo plano y no debe llamarse directamente desde el programa principal
+ */
 static void capture_samples(void *arg) {
     int16_t sampleBuffer[NUM_SAMPLES];
     while (record_status) {
@@ -113,6 +160,11 @@ static void capture_samples(void *arg) {
     vTaskDelete(NULL);
 }
 
+/**
+ * @brief Inicia la captura de audio y la inferencia de voz
+ * @return true si se pudo iniciar correctamente, false si hubo un error
+ * @note Esta función se llama desde la tarea capture_samples() y no debe llamarse directamente desde el programa principal
+ */
 static bool microphone_inference_start(void) {
     inference.buffers[0] = (int16_t *)malloc(EI_CLASSIFIER_SLICE_SIZE * sizeof(int16_t));
     if (inference.buffers[0] == NULL) return false;
@@ -135,6 +187,11 @@ static bool microphone_inference_start(void) {
     return (res == pdPASS);
 }
 
+/**
+ * @brief Espera a que haya un búfer de audio listo para la inferencia
+ * @return true si hay un búfer listo, false si hubo un error
+ * @note Esta función se llama desde la tarea capture_samples() y no debe llamarse directamente desde el programa principal
+ */
 static bool microphone_inference_record(void) {
     while (inference.buf_ready == 0) {
         delay(1);
@@ -143,12 +200,21 @@ static bool microphone_inference_record(void) {
     return true;
 }
 
+/**
+ * @brief Callback que obtiene los datos de audio para la inferencia de voz
+ * @param offset Desplazamiento en el búfer de audio
+ * @param length Número de muestras a obtener
+ * @param out_ptr Puntero al buffer donde se almacenarán las muestras de audio (float)
+ * @return 0 si se pudo obtener los datos correctamente, -1 si hubo un error
+ * @note Esta función se llama desde la tarea capture_samples() y no debe llamarse directamente desde el programa principal
+ */
 static int microphone_audio_signal_get_data(size_t offset, size_t length, float *out_ptr) {
     numpy::int16_to_float(&inference.buffers[inference.buf_select ^ 1][offset], out_ptr, length);
     return 0;
 }
 
 // --------------------------------------------------------------------------- API pública
+
 bool voz_iniciar() {
     if (!i2s_iniciar(EI_CLASSIFIER_FREQUENCY)) {
         Serial.println("[VOZ] Error al iniciar el bus I2S");
@@ -191,7 +257,6 @@ bool voz_escuchar(char *comando, size_t largo, float *confianza) {
         }
     }
 
-    // Tu modelo tiene las clases: bloque, caja, cono, ruido. "ruido" nunca es un comando.
     bool es_ruido = strcmp(etiqueta, "ruido") == 0 ||
                     strcmp(etiqueta, "noise") == 0 ||
                     strcmp(etiqueta, "unknown") == 0;

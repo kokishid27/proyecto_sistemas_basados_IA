@@ -12,11 +12,11 @@
  *                 include/config.h          red, broker, tópicos, pines, límites, posición inicial
  *                 src/voz.cpp               micrófono I2S + filtro + Edge Impulse
  *                 src/mqtt_cliente.cpp      WiFi + MQTT (publica voz, recibe comandos del brazo)
- *                 src/servos.cpp            movimiento suave de los servos
+ *                 src/servos.cpp            movimiento de los servos
  *
  * Authors:      Jorge Hernández, Diego Sáenz, Ana Cardona
  * Created on:   20 nov. 2026
- * updated:      01/12/2026
+ * updated:      02/12/2026
  **************************************************************************************************************************/
 /**************************************************************************************************************************
  * Copyright (C) 2026 by Jorge Hernández, Diego Sáenz, Ana Cardona - TecNM /IT Chihuahua
@@ -44,7 +44,7 @@ void loop() {
 }
 
 #else
-// ===================== MODO NORMAL: VOZ + MQTT + SERVOS =====================
+// ====================== MODO NORMAL (voz + MQTT + servos) =======================
 #include "mqtt_cliente.h"
 #include "servos.h"
 
