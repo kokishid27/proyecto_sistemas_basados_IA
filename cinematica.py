@@ -119,11 +119,11 @@ def cinematica_directa(th1, th2, th3, th4):
 
 def a_servos(angulos, pinza): 
     """
-    @brief Convierte los ángulos articulares y el valor de pinza en valores de servo.
-    @param angulos: tupla de 4 ángulos (θ1, θ2, θ3, θ4) en grados.
-    @param pinza: valor de servo para la pinza (abierta o cerrada).
-    @return lista de 6 valores de servo: [servo_base, servo_hombro, servo_codo, servo_muneca, servo_giro_muneca, servo_pinza].
-    @raise FueraDeAlcance: si algún valor de servo calculado excede los límites definidos en CAL.
+    @brief Convierte los ángulos articulares y el valor de pinza en valores de servo
+    @param angulos: tupla de 4 ángulos (θ1, θ2, θ3, θ4) en grados
+    @param pinza: valor de servo para la pinza (abierta o cerrada)
+    @return lista de 6 valores de servo: [servo_base, servo_hombro, servo_codo, servo_muneca, servo_giro_muneca, servo_pinza]
+    @raise FueraDeAlcance: si algún valor de servo calculado excede los límites definidos en CAL
     """
     valores = []  # Lista donde se guardarán los valores calculados para los primeros 4 servos
     for nombre, theta in zip(("base", "hombro", "codo", "muneca"), angulos):  # Empareja cada articulación con su ángulo
@@ -138,7 +138,7 @@ def a_servos(angulos, pinza):
 # Inclinaciones de pinza a probar, en orden de preferencia: primero vertical (-90°),
 # luego cada vez más inclinada. Así los objetos cercanos se toman desde arriba y los
 # lejanos con la pinza inclinada.
-GAMMAS = list(range(-90, 1, 5))  # Genera la lista [-90, -85, -80, ..., 0] de ángulos gamma a intentar.
+GAMMAS = list(range(-90, 1, 5))  # Genera la lista [-90, -85, -80, ..., 0] de ángulos gamma a intentar
 
 
 def resolver(x, y, z, pinza, gammas=None, detalles=False):  # Encuentra una solución válida de servos para un punto dado.
@@ -146,34 +146,34 @@ def resolver(x, y, z, pinza, gammas=None, detalles=False):  # Encuentra una solu
     Busca la primera combinación (inclinación de pinza, codo arriba/abajo) cuyos
     4 ángulos quepan en los límites de los servos.
     """
-    ultimo = None  # Guarda el último error FueraDeAlcance ocurrido durante la búsqueda.
-    for gamma in (gammas or GAMMAS):  # Recorre las inclinaciones gamma (usa las pasadas o GAMMAS por defecto).
-        for codo in ("arriba", "abajo"):  # Prueba primero con codo arriba y luego con codo abajo.
-            try:  # Intenta calcular y validar los ángulos para esta combinación.
-                angulos = cinematica_inversa(x, y, z, gamma, codo)  # Resuelve cinemática inversa.
-                servos = a_servos(angulos, pinza)  # Convierte a valores de servo y verifica límites.
+    ultimo = None  # Guarda el último error FueraDeAlcance ocurrido durante la búsqueda
+    for gamma in (gammas or GAMMAS):  # Recorre las inclinaciones gamma (usa las pasadas o GAMMAS por defecto)
+        for codo in ("arriba", "abajo"):  # Prueba primero con codo arriba y luego con codo abajo
+            try:  # Intenta calcular y validar los ángulos para esta combinación
+                angulos = cinematica_inversa(x, y, z, gamma, codo)  # Resuelve cinemática inversa
+                servos = a_servos(angulos, pinza)  # Convierte a valores de servo y verifica límites
                 if detalles:  # Si se pidieron detalles adicionales...
-                    return servos, {"gamma": gamma, "codo": codo, "angulos": angulos}  # ...devuelve servos y diccionario con info.
-                return servos  # Si no se pidieron detalles, devuelve solo la lista de 6 servos.
+                    return servos, {"gamma": gamma, "codo": codo, "angulos": angulos}  # ...devuelve servos y diccionario con info
+                return servos  # Si no se pidieron detalles, devuelve solo la lista de 6 servos
             except FueraDeAlcance as e:  # Si esta combinación no alcanza o excede límites de servo...
-                ultimo = e  # ...guarda el error y continúa con la siguiente combinación.
-    raise FueraDeAlcance(f"No hay solución para ({x:.1f}, {y:.1f}, {z:.1f}): {ultimo}")  # Si ninguna combinación sirve, lanza error.
+                ultimo = e  # ...guarda el error y continúa con la siguiente combinación
+    raise FueraDeAlcance(f"No hay solución para ({x:.1f}, {y:.1f}, {z:.1f}): {ultimo}")  # Si ninguna combinación sirve, lanza error
 
 
-def planear_agarre(x, y, clase):  # Construye la secuencia de pasos para recoger un objeto y llevarlo al destino.
+def planear_agarre(x, y, clase):  # Construye la secuencia de pasos para recoger un objeto y llevarlo al destino
     """
-    @brief Genera la secuencia de pasos (nombre, servos) para agarrar un objeto en (x, y) y llevarlo a destino.
+    @brief Genera la secuencia de pasos (nombre, servos) para agarrar un objeto en (x, y) y llevarlo a destino
     @param x, y: coordenadas del objeto a agarrar en cm.
-    @param clase: tipo de objeto ("caja", "bloque", "cono") para determinar altura de agarre y pinza cerrada.
+    @param clase: tipo de objeto ("caja", "bloque", "cono") para determinar altura de agarre y pinza cerrada
     """
     z = ALTURA_AGARRE.get(clase, 2.0)  # Obtiene la altura de agarre según la clase (o 2.0 cm por defecto)
     return [  # Devuelve una lista de tuplas (nombre_del_paso, lista_de_6_servos)
-        ("arriba del objeto", resolver(x, y, z + ALTURA_APROXIMACION, PINZA_ABIERTA)),  # Paso 1: posicionarse arriba con pinza abierta.
-        ("bajar",             resolver(x, y, z,                       PINZA_ABIERTA)),  # Paso 2: bajar a la altura de agarre con pinza abierta.
-        ("cerrar pinza",      resolver(x, y, z,                       PINZA_CERRADA.get(clase, 80.0))),  # Paso 3: cerrar la pinza sobre el objeto.
-        ("levantar",          resolver(x, y, z + ALTURA_APROXIMACION, PINZA_CERRADA.get(clase, 80.0))),  # Paso 4: elevar el objeto sujetado.
-        ("llevar a destino", resolver(6.0, -15.0, z + ALTURA_APROXIMACION, PINZA_CERRADA.get(clase, 80.0))),  # Paso 5: trasladar a (6.0, -15.0) arriba.
-        ("soltar",             resolver(6.0, -15.0, z + ALTURA_APROXIMACION, PINZA_ABIERTA))  # Paso 6: abrir la pinza para soltar el objeto.
+        ("arriba del objeto", resolver(x, y, z + ALTURA_APROXIMACION, PINZA_ABIERTA)),  # Paso 1: posicionarse arriba con pinza abierta
+        ("bajar",             resolver(x, y, z,                       PINZA_ABIERTA)),  # Paso 2: bajar a la altura de agarre con pinza abierta
+        ("cerrar pinza",      resolver(x, y, z,                       PINZA_CERRADA.get(clase, 80.0))),  # Paso 3: cerrar la pinza sobre el objeto
+        ("levantar",          resolver(x, y, z + ALTURA_APROXIMACION, PINZA_CERRADA.get(clase, 80.0))),  # Paso 4: elevar el objeto sujetado
+        ("llevar a destino", resolver(6.0, -15.0, z + ALTURA_APROXIMACION, PINZA_CERRADA.get(clase, 80.0))),  # Paso 5: trasladar a (6.0, -15.0) arriba
+        ("soltar",             resolver(6.0, -15.0, z + ALTURA_APROXIMACION, PINZA_ABIERTA))  # Paso 6: abrir la pinza para soltar el objeto
     ]
 
 
