@@ -2,4 +2,9 @@
 .pio/
 .vscode/
 
-
+__pycache__/
+*.pyc
+.vscode/
+*.save
+*.save.*
+yolo-env/
