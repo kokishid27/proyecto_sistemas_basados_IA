@@ -18,23 +18,15 @@
 // los pedidos se hacen desde la Raspi (escribiendo el nombre, clic o teclas 1/2/3 en YOLO.py).
 // Descomenta para volver a activar el micrófono y Edge Impulse.
 #define USAR_VOZ
-/*
+
 // ================================== RED / BROKER ==================================
-/*#define WIFI_SSID        ""       // misma red que la Raspberry Pi (2.4 GHz)
+
+#define WIFI_SSID        ""       // misma red que la Raspberry Pi (2.4 GHz)
 #define WIFI_PASS        ""
 #define MQTT_HOST        ""           // IP de la Raspberry Pi (Mosquitto)
 #define MQTT_PORT        1883
-#define MQTT_USUARIO     "brazo"
-#define MQTT_CLAVE       "Dasd234"     // la de crear_broker.sh
-*/
-// ================================== RED / BROKER ==================================
-
-#define WIFI_SSID        "IZZI-5C96"       // misma red que la Raspberry Pi (2.4 GHz)
-#define WIFI_PASS        "DCA633B25C96"
-#define MQTT_HOST        "192.168.0.25"           // IP de la Raspberry Pi (Mosquitto)
-#define MQTT_PORT        1883
-#define MQTT_USUARIO     "brazo"
-#define MQTT_CLAVE       "Dasd234"     // la de crear_broker.sh
+#define MQTT_USUARIO     ""
+#define MQTT_CLAVE       ""     // la de crear_broker.sh
 
 // =================================== TÓPICOS ======================================
 // Comando de voz detectado por la ESP32 y enviado a la Raspi 
