@@ -1,6 +1,5 @@
 # PlatformIO 
 .pio/
-.vscode/
 
 __pycache__/
 *.pyc
