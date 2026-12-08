@@ -157,7 +157,9 @@ proyecto_sistemas_basados_IA/
 │   └── modelos/        # Los mejores modelos generados para el sistema de visión
 │   └── src/            # Código Python de la Raspberry Pi
 ├── docs/
-│   ├── cinematica/     # Documento de explicación de la cinemática
+│   ├── cinematica/
+|      ├── imagenes/    # Imagenes con articulaciones codo arriba/abajo
+|      ├── programa/    # Programa de ejemplo para la aplicación de cinemática con imágenes fijas
 │   └── funcionamiento/ # Video de funcionamiento del brazo robótico
 ├── dataset/            
 └── .gitignore
