@@ -149,10 +149,15 @@ Comandos del brazo:
 proyecto_sistemas_basados_IA/
 ├── firmware/
 │   └── esp32/              # Proyecto PlatformIO de la ESP32-S3
-├── raspi/                  # Código Python de la Raspberry Pi
+├── raspi/ 
+│   ├── broker/         # Para la creación del broker de mensajería
+│   └── calibración/    # Para calibrar la zona de detección de objetos
+│   ├── herramientas/   # Para hacer la captura del dataset
+│   └── modelos/        # Los mejores modelos generados para el sistema de visión
+│   └── src/            # Código Python de la Raspberry Pi
 ├── docs/
-│   ├── cinematica/
-│   └── funcionamiento/
+│   ├── cinematica/     # Documento de explicación de la cinemática
+│   └── funcionamiento/ # Video de funcionamiento del brazo robótico
 ├── dataset/            
 └── .gitignore
 ```
