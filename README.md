@@ -152,6 +152,7 @@ proyecto_sistemas_basados_IA/
 ├── raspi/ 
 │   ├── broker/         # Para la creación del broker de mensajería
 │   └── calibración/    # Para calibrar la zona de detección de objetos
+│   └── entrenamiento/  # Programa para el entrenamiento del modelo de visión
 │   ├── herramientas/   # Para hacer la captura del dataset
 │   └── modelos/        # Los mejores modelos generados para el sistema de visión
 │   └── src/            # Código Python de la Raspberry Pi
