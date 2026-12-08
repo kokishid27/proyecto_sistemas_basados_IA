@@ -1,0 +1,10 @@
+{
+  "name": "model_voz_5%_+ddatos",
+  "version": "1.0.5",
+  "build": {
+    "srcFilter": [
+      "+<*>",
+      "-<edge-impulse-sdk/porting/espressif/esp-dsp/>"
+    ]
+  }
+}

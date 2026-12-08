@@ -1,5 +1,9 @@
 # PlatformIO 
 .pio/
+
+__pycache__/
+*.pyc
 .vscode/
-
-
+*.save
+*.save.*
+yolo-env/
