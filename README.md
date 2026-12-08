@@ -6,7 +6,7 @@ Proyecto de Sistemas Basados en IA · TecNM / IT Chihuahua · Semestre TODO
 ![Plataforma](https://img.shields.io/badge/MCU-ESP32--S3-blue?logo=espressif)
 ![Framework](https://img.shields.io/badge/Firmware-PlatformIO%20%2B%20Arduino-orange?logo=platformio)
 ![Lenguaje](https://img.shields.io/badge/Raspi-Python-yellow?logo=python)
-![Estado](https://img.shields.io/badge/Estado-En%20desarrollo-lightgrey)
+![Estado](https://img.shields.io/badge/Estado-Finalizado-Green)
 
 <!-- TODO: GIF corto de la demo (pocos MB) en media/demo.gif -->
 <!-- ![Demo](media/demo.gif) -->
